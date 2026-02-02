@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>京都・大阪冬日旅 - 行程攻略</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React, ReactDOM, Babel -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap');
+        body { 
+            font-family: 'Noto Sans TC', sans-serif; 
+            margin: 0;
+            padding: 0;
+            background-color: #f8fafc;
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        .bg-gradient-header {
+            background: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%);
+        }
+        
+        .timeline-dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background-color: #6366f1;
+            border: 3px solid #e0e7ff;
+            z-index: 10;
+        }
+
+        .timeline-dot-custom {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background-color: #10b981;
+            border: 3px solid #d1fae5;
+            z-index: 10;
+        }
+
+        .fade-in { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .scale-in { animation: scaleIn 0.2s ease-out; }
+        @keyframes scaleIn {
+            from { opacity: 0; scale: 0.95; }
+            to { opacity: 1; scale: 1; }
+        }
+        
+        textarea {
+            resize: none;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body>
+    <div id="root">
+        <div class="flex flex-col items-center justify-center min-h-screen text-slate-400">
+            <p>正在載入您的專屬行程表...</p>
+        </div>
+    </div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useMemo } = React;
+
+        // 圖示組件
+        const Icon = ({ name, size = 16, className = "" }) => {
+            const icons = {
+                MapPin: "📍", Calendar: "📅", ShoppingBag: "🛍️", Train: "🚄",
+                Info: "📝", Check: "✅", Copy: "📋", Plus: "➕",
+                CloudSnow: "❄️", Navigation: "🧭", Car: "🚗", Camera: "📷",
+                Trash: "🗑️", Edit: "✏️", Save: "💾", Link: "🔗"
+            };
+            return <span className={`mr-1 ${className}`}>{icons[name] || "•"}</span>;
+        };
+
+        const App = () => {
+            const [activeDay, setActiveDay] = useState(1);
+            const [copied, setCopied] = useState(false);
+            const [showModal, setShowModal] = useState(false);
+            const [editingItem, setEditingItem] = useState(null);
+            const [modalType, setModalType] = useState('itinerary'); 
+            const [formData, setFormData] = useState({ title: '', time: '', note: '', link: '', desc: '' });
+
+            // --- 資料狀態管理 ---
+
+            // 1. 全行程資料庫 (包含預設與修改過的預設)
+            const [itineraryDB, setItineraryDB] = useState(() => {
+                const saved = localStorage.getItem('kyoto_travel_itinerary_v3');
+                if (saved) return JSON.parse(saved);
+                
+                // 初始預設資料庫
+                return {
+                    1: [
+                        { id: 'd1-1', time: '08:05', title: '桃園機場起飛 (CI156)', note: '5:00 派車出發', isDefault: true },
+                        { id: 'd1-2', time: '11:35', title: '抵達關西機場 T1', note: '從 C 出口搭利木津巴士', isDefault: true },
+                        { id: 'd1-3', time: '14:00', title: '京都車站用餐', note: '推薦拉麵小路', link: 'https://www.kyoto-ramen-koji.com/', isDefault: true },
+                        { id: 'd1-4', time: '15:00', title: '素居旅舍 Check-in', note: '步行10分鐘可達清水寺', link: 'https://guesthousesoi.com/rooms-tw/', isDefault: true }
+                    ],
+                    2: [
+                        { id: 'd2-1', time: '09:00', title: '伏見桃山老街', note: '酒藏巡禮', isDefault: true },
+                        { id: 'd2-2', time: '11:00', title: '伏見十石舟', note: '搭船散策', link: 'https://fushimi-ykk.com/jikkokubune/', isDefault: true },
+                        { id: 'd2-3', time: '14:00', title: '宇治平等院', note: '體驗正宗抹茶', link: 'https://www.byodoin.or.jp/', isDefault: true }
+                    ],
+                    3: [
+                        { id: 'd3-1', time: '09:30', title: '取車：清水寺附近', note: '準備好開始單車行', link: 'https://www.hellocycling.jp/', isDefault: true },
+                        { id: 'd3-2', time: '11:00', title: '八坂神社 & 祇園', note: '穿梭古意街弄', isDefault: true },
+                        { id: 'd3-3', time: '14:00', title: '鴨川平坦河岸', note: '騎車最舒服的地段', isDefault: true },
+                        { id: 'd3-4', time: '17:30', title: '河原町還車', note: '晚餐享受京料理', isDefault: true }
+                    ],
+                    4: [
+                        { id: 'd4-1', time: '08:30', title: '租車出發', note: '確認配備雪胎', isDefault: true },
+                        { id: 'd4-2', time: '11:30', title: '美山茅葺之里', note: '造訪絕美雪地合掌屋', link: 'https://miyamanavi.com/zh/sightseeing/kayabuki-no-sato', isDefault: true },
+                        { id: 'd4-3', time: '15:00', title: '美山民宿入住', note: '遠遠遠離塵囂的寧靜', isDefault: true }
+                    ],
+                    5: [
+                        { id: 'd5-1', time: '10:00', title: '嵐山渡月橋', note: '竹林小徑與拍照', isDefault: true },
+                        { id: 'd5-2', time: '16:00', title: '歸還租車', note: '京都車站周邊還車', isDefault: true },
+                        { id: 'd5-3', time: '18:00', title: '前往大阪飯店', note: '準備進入美食之都', isDefault: true }
+                    ],
+                    6: [
+                        { id: 'd6-1', time: '08:30', title: '新大阪出發', note: '搭乘新幹線前往姬路', isDefault: true },
+                        { id: 'd6-2', time: '10:00', title: '登上姬路城', note: '俯瞰整個城市美景', link: 'https://www.himejicastle.jp/cn/', isDefault: true },
+                        { id: 'd6-3', time: '18:00', title: '心齋橋筋', note: '感受大阪熱鬧夜生活', isDefault: true }
+                    ],
+                    7: [
+                        { id: 'd7-1', time: '11:00', title: '抵達 Rinku Town', note: '最後採買戰場', link: 'https://www.premiumoutlets.co.jp/rinkutown/', isDefault: true },
+                        { id: 'd7-2', time: '14:00', title: 'Rinku Outlet', note: '國際品牌最後折扣', isDefault: true },
+                        { id: 'd7-3', time: '17:00', title: '關西機場報到', note: '準備返航', isDefault: true }
+                    ]
+                };
+            });
+
+            // 2. 購物清單資料庫
+            const [shoppingDB, setShoppingDB] = useState(() => {
+                const saved = localStorage.getItem('kyoto_travel_shopping_v3');
+                if (saved) return JSON.parse(saved);
+                return {
+                    1: [{ id: 's1-1', title: 'Porta 地下街雜貨', desc: '流行服飾與藥妝', link: 'https://www.yodobashi.com/ec/store/0033/', isDefault: true }],
+                    2: [{ id: 's2-1', title: '中村藤吉抹茶', desc: '必買抹茶甜點', link: 'https://tokichi.jp/zh-TW/', isDefault: true }],
+                    3: [{ id: 's3-1', title: 'SOU・SOU 織物', desc: '京都質感織物', link: 'https://www.sousou.co.jp/', isDefault: true }]
+                };
+            });
+
+            // 3. 狀態與筆記
+            const [statusData, setStatusData] = useState(() => {
+                const saved = localStorage.getItem('kyoto_travel_status_v3');
+                return saved ? JSON.parse(saved) : { temp: "2°C - 9°C", transport: "ICOCA / JR Pass", misc: "本地自動存檔中" };
+            });
+            const [dailyNotes, setDailyNotes] = useState(() => {
+                const saved = localStorage.getItem('kyoto_travel_notes_v3');
+                return saved ? JSON.parse(saved) : {};
+            });
+
+            // 自動存檔
+            useEffect(() => { localStorage.setItem('kyoto_travel_itinerary_v3', JSON.stringify(itineraryDB)); }, [itineraryDB]);
+            useEffect(() => { localStorage.setItem('kyoto_travel_shopping_v3', JSON.stringify(shoppingDB)); }, [shoppingDB]);
+            useEffect(() => { localStorage.setItem('kyoto_travel_status_v3', JSON.stringify(statusData)); }, [statusData]);
+            useEffect(() => { localStorage.setItem('kyoto_travel_notes_v3', JSON.stringify(dailyNotes)); }, [dailyNotes]);
+
+            // --- 排序邏輯 ---
+            const getMinutes = (timeStr) => {
+                if (!timeStr) return 9999;
+                const match = timeStr.match(/(\d{1,2})[:：](\d{1,2})/);
+                return match ? parseInt(match[1]) * 60 + parseInt(match[2]) : 9999;
+            };
+
+            const sortedItinerary = useMemo(() => {
+                return [...(itineraryDB[activeDay] || [])].sort((a, b) => getMinutes(a.time) - getMinutes(b.time));
+            }, [activeDay, itineraryDB]);
+
+            // --- 操作 ---
+            const openModal = (type, item = null) => {
+                setModalType(type);
+                if (item) {
+                    setEditingItem(item);
+                    setFormData({ 
+                        title: item.title || '', 
+                        time: item.time || '', 
+                        note: item.note || '', 
+                        link: item.link || '', 
+                        desc: item.desc || '' 
+                    });
+                } else {
+                    setEditingItem(null);
+                    setFormData({ title: '', time: '', note: '', link: '', desc: '' });
+                }
+                setShowModal(true);
+            };
+
+            const handleSave = (e) => {
+                e.preventDefault();
+                const db = modalType === 'itinerary' ? itineraryDB : shoppingDB;
+                const setDb = modalType === 'itinerary' ? setItineraryDB : setShoppingDB;
+                const currentList = db[activeDay] || [];
+
+                if (editingItem) {
+                    // 編輯現有項目
+                    setDb({
+                        ...db,
+                        [activeDay]: currentList.map(item => 
+                            item.id === editingItem.id ? { ...item, ...formData } : item
+                        )
+                    });
+                } else {
+                    // 新增項目
+                    const newItem = { 
+                        ...formData, 
+                        id: Date.now().toString(), 
+                        isDefault: false 
+                    };
+                    setDb({ ...db, [activeDay]: [...currentList, newItem] });
+                }
+                setShowModal(false);
+            };
+
+            const deleteItem = (id) => {
+                if (!confirm('確定要刪除嗎？')) return;
+                const db = modalType === 'itinerary' ? itineraryDB : shoppingDB;
+                const setDb = modalType === 'itinerary' ? setItineraryDB : setShoppingDB;
+                setDb({ ...db, [activeDay]: db[activeDay].filter(item => item.id !== id) });
+                setShowModal(false);
+            };
+
+            return (
+                <div className="flex flex-col min-h-screen">
+                    <header className="bg-gradient-header text-white p-6 shadow-xl sticky top-0 z-30">
+                        <div className="max-w-4xl mx-auto flex justify-between items-center">
+                            <div>
+                                <h1 className="text-xl md:text-2xl font-bold flex items-center">
+                                    <Icon name="MapPin" /> 京都・大阪冬日旅
+                                </h1>
+                                <p className="text-indigo-200 text-xs mt-1 italic font-medium">個人專屬編輯地圖</p>
+                            </div>
+                        </div>
+                    </header>
+
+                    <nav className="bg-white border-b sticky top-[80px] md:top-[88px] z-20 overflow-x-auto no-scrollbar shadow-sm">
+                        <div className="max-w-4xl mx-auto flex px-4">
+                            {[1,2,3,4,5,6,7].map(d => (
+                                <button key={d} onClick={() => setActiveDay(d)} className={`flex-none px-6 py-4 text-sm font-black transition-all border-b-4 ${activeDay === d ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-400 hover:text-slate-600'}`}>
+                                    Day {d}
+                                </button>
+                            ))}
+                        </div>
+                    </nav>
+
+                    <main className="flex-1 max-w-4xl mx-auto w-full p-4 md:p-6 pb-24 space-y-6 fade-in">
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                            
+                            <div className="lg:col-span-2 space-y-6">
+                                <section className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
+                                    <div className="p-6">
+                                        <div className="flex justify-between items-center mb-6">
+                                            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center">
+                                                <Icon name="Calendar" /> 行程路線 (點擊內容可編輯)
+                                            </h3>
+                                            <button onClick={() => openModal('itinerary')} className="bg-indigo-50 text-indigo-600 px-3 py-1.5 rounded-full text-xs font-bold hover:bg-indigo-100 flex items-center transition-all">
+                                                <Icon name="Plus" /> 新增
+                                            </button>
+                                        </div>
+
+                                        <div className="space-y-6 relative">
+                                            {sortedItinerary.map((item, i) => (
+                                                <div key={item.id} className="flex gap-4 relative fade-in group cursor-pointer" onClick={() => openModal('itinerary', item)}>
+                                                    {i !== sortedItinerary.length - 1 && <div className="absolute left-[6px] top-6 w-[2px] h-full bg-slate-100"></div>}
+                                                    <div className={`${item.isDefault ? 'timeline-dot' : 'timeline-dot-custom'} mt-1.5 flex-shrink-0`}></div>
+                                                    <div className="flex-1 pb-4">
+                                                        <div className="flex flex-col md:flex-row md:justify-between md:items-baseline mb-1">
+                                                            <span className={`text-xs font-black ${item.isDefault ? 'text-indigo-500' : 'text-emerald-600'} md:w-16`}>
+                                                                {item.time || '未定時'}
+                                                            </span>
+                                                            <div className="flex justify-between items-center flex-1">
+                                                                <h4 className={`font-bold text-lg flex items-center gap-1 ${item.isDefault ? 'text-slate-800' : 'text-emerald-800'}`}>
+                                                                    {item.title}
+                                                                    {item.link && <Icon name="Link" className="opacity-40" />}
+                                                                </h4>
+                                                                <div className="opacity-0 group-hover:opacity-100 transition-opacity"><Icon name="Edit" size={14} className="text-slate-300" /></div>
+                                                            </div>
+                                                        </div>
+                                                        {item.note && (
+                                                            <p className={`text-sm p-3 rounded-2xl border inline-block mt-2 font-medium leading-relaxed ${item.isDefault ? 'text-slate-500 bg-slate-50 border-slate-100' : 'text-emerald-600 bg-emerald-50/30 border-emerald-100'}`}>
+                                                                {item.note}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                            {sortedItinerary.length === 0 && <p className="text-center py-10 text-slate-300 font-bold italic">今日尚無行程...</p>}
+                                        </div>
+                                    </div>
+                                </section>
+
+                                <section className="bg-amber-50 rounded-3xl p-6 border border-amber-200 space-y-3 shadow-sm shadow-amber-100/50">
+                                    <h4 className="font-bold text-amber-900 text-sm flex items-center">
+                                        <Icon name="Info" /> 當日備註 (點擊下方即可編輯)
+                                    </h4>
+                                    <textarea 
+                                        className="w-full bg-transparent border-none focus:ring-0 text-amber-800 text-sm font-medium leading-relaxed placeholder-amber-300 min-h-[80px]"
+                                        placeholder="輸入今天的筆記..."
+                                        value={dailyNotes[activeDay] || ''}
+                                        onChange={(e) => setDailyNotes({...dailyNotes, [activeDay]: e.target.value})}
+                                    ></textarea>
+                                </section>
+                            </div>
+
+                            <div className="space-y-6">
+                                <section className="bg-white rounded-3xl shadow-sm p-6 border border-slate-200">
+                                    <div className="flex justify-between items-center mb-4">
+                                        <div className="flex items-center gap-2 text-rose-500 font-black text-sm uppercase tracking-wider">
+                                            <Icon name="ShoppingBag" /> 購物清單
+                                        </div>
+                                        <button onClick={() => openModal('shopping')} className="text-rose-400 hover:text-rose-600 transition-colors">
+                                            <Icon name="Plus" />
+                                        </button>
+                                    </div>
+                                    <div className="space-y-3">
+                                        {(shoppingDB[activeDay] || []).map((shop) => (
+                                            <div key={shop.id} onClick={() => openModal('shopping', shop)} className="p-4 rounded-2xl border border-slate-100 bg-slate-50 hover:bg-rose-50 hover:border-rose-200 transition-all cursor-pointer group fade-in">
+                                                <div className="flex justify-between items-start">
+                                                    <div className="font-bold text-slate-800 text-sm flex items-center gap-1">
+                                                        {shop.title}
+                                                        {shop.link && <Icon name="Link" size={12} className="opacity-30" />}
+                                                    </div>
+                                                    <Icon name="Edit" size={12} className="opacity-0 group-hover:opacity-40" />
+                                                </div>
+                                                {shop.desc && <div className="text-[10px] text-slate-400 mt-1 font-medium">{shop.desc}</div>}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </section>
+
+                                <section className="bg-slate-900 rounded-3xl p-6 text-white shadow-xl">
+                                    <h3 className="font-bold text-[10px] text-indigo-300 uppercase tracking-widest mb-5 text-center">狀態欄 (可編輯)</h3>
+                                    <div className="space-y-5">
+                                        <div className="flex items-center gap-4 group">
+                                            <div className="text-2xl bg-white/10 p-2 rounded-xl"><Icon name="CloudSnow" /></div>
+                                            <div className="flex-1">
+                                                <div className="text-[10px] opacity-50 font-bold uppercase tracking-tighter">氣溫預報</div>
+                                                <input className="w-full bg-transparent border-none p-0 text-sm font-black focus:ring-0 text-white" value={statusData.temp} onChange={(e) => setStatusData({...statusData, temp: e.target.value})} />
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-4 group">
+                                            <div className="text-2xl bg-white/10 p-2 rounded-xl"><Icon name="Train" /></div>
+                                            <div className="flex-1">
+                                                <div className="text-[10px] opacity-50 font-bold uppercase tracking-tighter">主要交通</div>
+                                                <input className="w-full bg-transparent border-none p-0 text-sm font-black focus:ring-0 text-white" value={statusData.transport} onChange={(e) => setStatusData({...statusData, transport: e.target.value})} />
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-4 group">
+                                            <div className="text-2xl bg-white/10 p-2 rounded-xl"><Icon name="Camera" /></div>
+                                            <div className="flex-1">
+                                                <div className="text-[10px] opacity-50 font-bold uppercase tracking-tighter">備註事項</div>
+                                                <input className="w-full bg-transparent border-none p-0 text-sm font-black focus:ring-0 text-emerald-400" value={statusData.misc} onChange={(e) => setStatusData({...statusData, misc: e.target.value})} />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </section>
+                            </div>
+                        </div>
+                    </main>
+
+                    {showModal && (
+                        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                            <div className="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl scale-in">
+                                <div className="flex justify-between items-center mb-4">
+                                    <h3 className="text-xl font-bold flex items-center">
+                                        <Icon name={editingItem ? "Edit" : "Plus"} /> {editingItem ? '編輯內容' : '新增內容'}
+                                    </h3>
+                                    {editingItem && (
+                                        <button onClick={() => deleteItem(editingItem.id)} className="text-slate-300 hover:text-red-500 transition-colors">
+                                            <Icon name="Trash" size={20} />
+                                        </button>
+                                    )}
+                                </div>
+                                <form onSubmit={handleSave} className="space-y-4">
+                                    {modalType === 'itinerary' && (
+                                        <div>
+                                            <label className="text-[10px] font-bold text-slate-400 uppercase ml-1">時間 (如 09:30)</label>
+                                            <input type="text" value={formData.time} placeholder="如 14:30" onChange={e => setFormData({...formData, time: e.target.value})} className="w-full p-3 bg-slate-50 border border-slate-100 rounded-2xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                                        </div>
+                                    )}
+                                    <div>
+                                        <label className="text-[10px] font-bold text-slate-400 uppercase ml-1">標題 / 名稱</label>
+                                        <input type="text" value={formData.title} placeholder="要做什麼？" onChange={e => setFormData({...formData, title: e.target.value})} className="w-full p-3 bg-slate-50 border border-slate-100 rounded-2xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none" required />
+                                    </div>
+                                    <div>
+                                        <label className="text-[10px] font-bold text-slate-400 uppercase ml-1">連結 (URL)</label>
+                                        <input type="url" value={formData.link} placeholder="https://..." onChange={e => setFormData({...formData, link: e.target.value})} className="w-full p-3 bg-slate-50 border border-slate-100 rounded-2xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                                    </div>
+                                    <div>
+                                        <label className="text-[10px] font-bold text-slate-400 uppercase ml-1">{modalType === 'itinerary' ? '行程小筆記' : '商品備註'}</label>
+                                        <input type="text" value={modalType === 'itinerary' ? formData.note : formData.desc} placeholder="補充說明..." onChange={e => setFormData({...formData, [modalType === 'itinerary' ? 'note' : 'desc']: e.target.value})} className="w-full p-3 bg-slate-50 border border-slate-100 rounded-2xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                                    </div>
+                                    <div className="flex gap-2 pt-2">
+                                        <button type="button" onClick={() => setShowModal(false)} className="flex-1 p-3 font-bold text-slate-500 hover:bg-slate-50 rounded-2xl transition-all">取消</button>
+                                        <button type="submit" className={`flex-1 p-3 text-white font-bold rounded-2xl shadow-lg transition-all ${modalType === 'itinerary' ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-rose-500 hover:bg-rose-600'}`}>
+                                            <Icon name="Save" /> 保存
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+
+                    <footer className="bg-white border-t p-6 text-center text-slate-400 text-xs font-medium">
+                        💡 點擊行程項目即可編輯標題、時間與連結 🔗
+                    </footer>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
